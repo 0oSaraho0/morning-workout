@@ -1,0 +1,249 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Morning Workout Timer</title>
+<style>
+body {
+  font-family: Arial, sans-serif;
+  background: #f5f1fc;
+  color: #242033;
+  text-align: center;
+  padding: 20px;
+  margin: 0;
+}
+main { max-width: 500px; margin: auto; }
+h1 { color: #7545ce; }
+.card {
+  background: white;
+  padding: 25px 15px;
+  border-radius: 20px;
+  margin: 20px 0;
+}
+#time {
+  font-size: 75px;
+  font-weight: bold;
+  margin: 15px;
+}
+#exercise {
+  font-size: 26px;
+  font-weight: bold;
+  min-height: 65px;
+}
+button {
+  padding: 15px 20px;
+  border: 0;
+  border-radius: 12px;
+  background: #7545ce;
+  color: white;
+  font-size: 17px;
+  margin: 5px;
+}
+#pause, #reset { background: #555; }
+#progress {
+  height: 9px;
+  background: #ddd;
+  border-radius: 10px;
+  overflow: hidden;
+  margin: 20px 0;
+}
+#bar {
+  height: 100%;
+  width: 0;
+  background: #7545ce;
+}
+ul { text-align: left; line-height: 2; }
+.active { color: #7545ce; font-weight: bold; }
+.done { color: #999; text-decoration: line-through; }
+</style>
+</head>
+<body>
+<main>
+<h1>☀️ Morning Workout</h1>
+<p>15 exercises · 1 minute each</p>
+
+<div class="card">
+<div id="label">READY WHEN YOU ARE</div>
+<div id="time">01:00</div>
+<div id="exercise">Jumping</div>
+<div id="progress"><div id="bar"></div></div>
+<p id="remaining">15:00 remaining</p>
+</div>
+
+<button id="start">▶ Start</button>
+<button id="pause">Ⅱ Pause</button>
+<button id="reset">↻ Reset</button>
+
+<h3>Your exercises</h3>
+<ul id="list"></ul>
+</main>
+
+<script>
+const exercises = [
+"Jumping",
+"Ski bend knees, swing arms",
+"Stand up, swing arms vertically",
+"Bent over, bent elbows twist",
+"Loose arms, swing and twist",
+"Swing arms up, twist",
+"Wide side lunge",
+"Ballet squats",
+"Jumping twists",
+"Good morning squat",
+"High kick shuffle, touch toe",
+"Bend over, flap arms out",
+"Punches",
+"High knee, clap knee",
+"Curtsy cross bow"
+];
+
+const duration = 60;
+const total = 15 * 60;
+
+let elapsed = 0;
+let running = false;
+let startTime = 0;
+let timer = null;
+let warned = new Set();
+let audio;
+
+const $ = id => document.getElementById(id);
+
+function beep(freq = 880, length = 180) {
+  if (!audio) return;
+  const oscillator = audio.createOscillator();
+  const gain = audio.createGain();
+  oscillator.frequency.value = freq;
+  gain.gain.value = 0.15;
+  oscillator.connect(gain);
+  gain.connect(audio.destination);
+  oscillator.start();
+  oscillator.stop(audio.currentTime + length / 1000);
+}
+
+function speak(message) {
+  if (!("speechSynthesis" in window)) return;
+  speechSynthesis.cancel();
+  const voice = new SpeechSynthesisUtterance(message);
+  voice.lang = "en-GB";
+  voice.rate = 0.95;
+  speechSynthesis.speak(voice);
+}
+
+function format(seconds) {
+  seconds = Math.max(0, Math.ceil(seconds));
+  return String(Math.floor(seconds / 60)).padStart(2,"0")
+    + ":" + String(seconds % 60).padStart(2,"0");
+}
+
+function draw() {
+  const used = Math.min(total, elapsed);
+  const index = Math.min(14, Math.floor(used / duration));
+  const left = total - used;
+  const exerciseLeft = duration - (used % duration);
+
+  $("time").textContent = used >= total ? "00:00" : format(exerciseLeft);
+  $("remaining").textContent = format(left) + " remaining";
+  $("bar").style.width = (used / total * 100) + "%";
+
+  $("exercise").textContent =
+    used >= total ? "Well done! 🎉" : exercises[index];
+
+  $("label").textContent =
+    used >= total ? "WORKOUT COMPLETE" :
+    running ? "EXERCISE " + (index + 1) + " OF 15" :
+    used > 0 ? "PAUSED" : "READY WHEN YOU ARE";
+
+  $("list").innerHTML = exercises.map((name, i) => {
+    let cls = i < index || used >= total ? "done" :
+      i === index ? "active" : "";
+    return `<li class="${cls}">${name}</li>`;
+  }).join("");
+}
+
+function tick() {
+  const previous = Math.floor(elapsed);
+  elapsed = Math.min(total,
+    (Date.now() - startTime) / 1000);
+
+  const second = Math.floor(elapsed);
+
+  if (second !== previous) {
+    if (second > 0 && second % 60 === 55 &&
+        !warned.has(second)) {
+      warned.add(second);
+      beep(560);
+    }
+
+    if (second > 0 && second % 60 === 0 &&
+        second < total) {
+      beep(740);
+      setTimeout(() => beep(1040), 180);
+      speak("Next exercise: " +
+        exercises[Math.floor(second / 60)]);
+    }
+  }
+
+  if (elapsed >= total) {
+    running = false;
+    clearInterval(timer);
+    beep(880, 400);
+    setTimeout(() => beep(1100, 400), 250);
+    speak("Workout complete. Well done!");
+    $("start").textContent = "↻ Start again";
+  }
+
+  draw();
+}
+
+$("start").onclick = () => {
+  if (running) return;
+
+  if (!audio) {
+    audio = new (window.AudioContext ||
+      window.webkitAudioContext)();
+  }
+  audio.resume();
+
+  if (elapsed >= total) {
+    elapsed = 0;
+    warned.clear();
+  }
+
+  const fresh = elapsed === 0;
+  startTime = Date.now() - elapsed * 1000;
+  running = true;
+
+  if (fresh) speak("Starting with jumping");
+
+  $("start").textContent = "Running";
+  timer = setInterval(tick, 200);
+};
+
+$("pause").onclick = () => {
+  if (!running) return;
+  elapsed = Math.min(total,
+    (Date.now() - startTime) / 1000);
+  running = false;
+  clearInterval(timer);
+  speechSynthesis.cancel();
+  $("start").textContent = "▶ Resume";
+  draw();
+};
+
+$("reset").onclick = () => {
+  running = false;
+  clearInterval(timer);
+  speechSynthesis.cancel();
+  elapsed = 0;
+  warned.clear();
+  $("start").textContent = "▶ Start";
+  draw();
+};
+
+draw();
+</script>
+</body>
+</html>
